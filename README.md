@@ -13,29 +13,28 @@ Từ thư mục gốc project sau khi cài đặt:
 ```bash
 .venv/bin/python -m signaltrading.watch --symbols BTCUSDT ETHUSDT --duration 120
 ```
-Khi bỏ `--symbols`, watcher tự chọn tối đa 8 altcoin Binance USDT perpetual
-đang giao dịch, có đủ tuổi niêm yết để warmup và khối lượng 24h từ 1 đến 50
-triệu USDT. Watcher xếp hạng theo độ lớn biến động giá 24h ở cả hai chiều,
-chọn lại khi kết nối lại và ghi danh sách vào log. Có thể chỉnh bộ lọc:
+Khi bỏ `--symbols`, watcher chọn tối đa 8 altcoin USDT perpetual theo mức
+tăng 24h, với khối lượng 24h mặc định từ 1 triệu đến 10 tỷ USDT.
+
+Autostart follows the top 20 eligible altcoin gainers and refreshes the list
+every five minutes. Alerts cover the selected group. To start Telegram manually:
 
 ```bash
-.venv/bin/python -m signaltrading.watch --top-altcoins 8 --min-quote-volume 1000000 --max-quote-volume 50000000 --duration 0
+.venv/bin/python -m signaltrading.watch --top-altcoins 20 --duration 0 --telegram --env-file .env
 ```
 
-Autostart uses `--rotate-futures`. This mode includes BTC/ETH and cycles through
-active Binance USDT perpetuals with enough listing history in groups of 8.
-Each group gets 300 seconds including warmup. The list refreshes after each pass.
-Alerts cover the current group only. To run with Telegram manually:
+Use `--rotate-futures` to cycle through all active USDT perpetuals in groups.
 
-```bash
-.venv/bin/python -m signaltrading.watch --rotate-futures --duration 0 --telegram --env-file .env
-```
+Watcher dựng nến 5m theo giờ sàn từ nến 1m đã đóng. Tín hiệu SHORT cần ba
+nến 5m xanh liên tiếp, các giá đóng tăng dần và nhịp tăng tối thiểu 3%.
+Nến 5m cuối phải có RSI14 ≥ 70 và đỉnh vượt BB trên (20, 2) ít nhất 25%
+độ rộng toàn dải.
+Trong 5 phút sau đó, nến đỏ 1m cần thân từ 60% biên độ, đóng ở 1/4 dưới
+và quay lại trong BB trên hoặc đóng dưới đáy nến 1m trước. Điểm 3–4 chấm
+số điều kiện xác nhận, chưa phải tỷ lệ thắng. Mỗi nhịp gửi tối đa một lần.
 
-REST warmup 3m/5m/15m/1h, WebSocket nến đã đóng, RSI Wilder14 + EMA context,
-watch không phải tín hiệu vào lệnh. `--duration 0` chạy liên tục. Chưa có Telegram
-ở chế độ mặc định; SQLite lưu checkpoint/cooldown/outbox qua restart.
-Không chạy hai process cùng output directory.
-Chi tiết phạm vi và nghiệm thu: `docs/MVP_EXECUTION.md`.
+`--duration 0` chạy liên tục. SQLite lưu cooldown và hàng đợi Telegram.
+Dùng một tiến trình cho mỗi thư mục output.
 
 Chạy từ thư mục gốc project:
 

@@ -14,17 +14,21 @@ from urllib.request import urlopen
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake
 
-from .candles import INTERVALS, CandleGap, WatchEngine, rest_candle, stream_candle
+from .candles import CANDLE_INTERVALS as INTERVALS
+from .candles import CandleGap, WatchEngine, rest_candle, stream_candle
 from .ingestion import CaptureConfig
 from .storage import AsyncRecorder
+from .short_watch import MIN_HISTORY, PROFILE, WATCH_INTERVALS, ShortWatchEngine
 from .notifications import WatchStore, telegram_config, sender_loop
 
 LOG = logging.getLogger("signaltrading.watch")
 REST_BASE = "https://fapi.binance.com"
 MIN_HISTORY_BARS = 205
 DEFAULT_TOP_ALTCOINS = 8
+AUTO_REFRESH_SECONDS = 300
 DEFAULT_MIN_VOLUME = 1_000_000
-DEFAULT_MAX_VOLUME = 50_000_000
+DEFAULT_MAX_VOLUME = 10_000_000_000
+RSI_INTERVALS = ("15m", "1h", "3m", "5m")
 
 
 def request_json(path, params=None):
@@ -51,7 +55,7 @@ def validate_instruments(payload, symbols):
 
 def discover_futures(fetch=request_json):
     contracts = active_perpetuals(fetch("/fapi/v1/exchangeInfo"))
-    oldest = time.time_ns() // 1_000_000 - (MIN_HISTORY_BARS + 1) * INTERVALS["1h"]
+    oldest = time.time_ns() // 1_000_000 - (MIN_HISTORY + 1) * INTERVALS["1m"]
     symbols = tuple(sorted(
         symbol for symbol, contract in contracts.items()
         if symbol.isascii() and symbol.isalnum() and symbol.endswith("USDT")
@@ -67,7 +71,7 @@ def discover_altcoins(limit, min_volume, max_volume, fetch=request_json):
     tickers = fetch("/fapi/v1/ticker/24hr")
     if not isinstance(tickers, list):
         raise ValueError("Malformed futures ticker list")
-    oldest = time.time_ns() // 1_000_000 - (MIN_HISTORY_BARS + 1) * INTERVALS["1h"]
+    oldest = time.time_ns() // 1_000_000 - (MIN_HISTORY + 1) * INTERVALS["1m"]
     scores = {}
     for ticker in tickers:
         symbol = ticker["symbol"]
@@ -81,10 +85,10 @@ def discover_altcoins(limit, min_volume, max_volume, fetch=request_json):
             continue
         try:
             volume = float(ticker["quoteVolume"])
-            change = abs(float(ticker["priceChangePercent"]))
+            change = float(ticker["priceChangePercent"])
         except (KeyError, ValueError, TypeError):
             continue
-        if 0 < volume and min_volume <= volume <= max_volume and math.isfinite(change):
+        if 0 < volume and min_volume <= volume <= max_volume and math.isfinite(change) and change > 0:
             scores[symbol] = change
     selected = tuple(sorted(scores, key=lambda symbol: (-scores[symbol], symbol))[:limit])
     if not selected:
@@ -94,18 +98,18 @@ def discover_altcoins(limit, min_volume, max_volume, fetch=request_json):
 
 def history(symbol, interval, server_ms):
     rows = request_json("/fapi/v1/klines", {"symbol": symbol, "interval": interval,
-                                         "limit": 250, "endTime": server_ms - 1})
+                                         "limit": MIN_HISTORY + 1 if interval == "1m" else 250, "endTime": server_ms - 1})
     if not isinstance(rows, list):
         raise ValueError("Expected historical candle list")
     candles = [rest_candle(symbol, interval, row) for row in rows]
     candles = [bar for bar in candles if bar.close_ms <= server_ms]
-    if len(candles) < MIN_HISTORY_BARS:
+    if len(candles) < (MIN_HISTORY if interval == "1m" else MIN_HISTORY_BARS):
         raise ValueError("Insufficient history for stable warmup contract")
     return candles
 
 
-def build_kline_url(symbols):
-    streams = [f"{symbol.lower()}@kline_{interval}" for symbol in symbols for interval in INTERVALS]
+def build_kline_url(symbols, intervals=RSI_INTERVALS):
+    streams = [f"{symbol.lower()}@kline_{interval}" for symbol in symbols for interval in intervals]
     return "wss://fstream.binance.com/market/stream?streams=" + "/".join(streams)
 
 
@@ -126,14 +130,22 @@ async def warmup(symbols, engine, writer, fetch=request_json, load=history, *, s
     payload = await asyncio.to_thread(fetch, "/fapi/v1/time")
     received = time.time_ns() // 1_000_000
     server_ms = payload["serverTime"]
-    if type(server_ms) is not int or abs(server_ms - (sent + received) // 2) + (received - sent) // 2 > 1000:
+    if type(server_ms) is not int:
+        raise ValueError("Invalid server clock")
+    uncertainty = (received - sent) // 2
+    offset = server_ms - (sent + received) // 2
+    if isinstance(engine, ShortWatchEngine):
+        if uncertainty > 1000 or abs(offset) > 5000:
+            raise ValueError("Exchange clock sample is too uncertain or skewed")
+        engine.clock_offset_ms = offset
+    elif abs(offset) + uncertainty > 1000:
         raise ValueError("Local/server clock uncertainty exceeds 1000ms MVP bound")
     # Keep exact checkpoint indicators if REST can bridge from their last close.
     # Context first, no alert from any historical bar.
     warmed = set()
     for symbol in symbols:
         try:
-            for interval in ("15m", "1h", "3m", "5m"):
+            for interval in getattr(engine, "intervals", RSI_INTERVALS):
                 bars = await asyncio.to_thread(load, symbol, interval, server_ms)
                 previous = engine.series.get((symbol, interval))
                 if previous and previous.last:
@@ -149,8 +161,10 @@ async def warmup(symbols, engine, writer, fetch=request_json, load=history, *, s
         except (CandleGap, ValueError) as exc:
             if not skip_unready:
                 raise
-            for interval in INTERVALS:
+            for interval in RSI_INTERVALS:
                 engine.series.pop((symbol, interval), None)
+            if isinstance(engine, ShortWatchEngine):
+                engine.minutes.pop(symbol, None)
             LOG.warning("Skipping %s in this rotation: %s", symbol, exc)
         else:
             warmed.add(symbol)
@@ -165,7 +179,9 @@ async def monitor_connection(socket, symbols, engine, writer, stats, *,
                              stream_timeout=10.0, store=None, chats=(), skip_unready=False):
     # Start receiving before REST work. Queue saturation aborts rather than lose bars.
     queue = asyncio.Queue(maxsize=max(2048, 1024 * len(symbols)))
-    required = {(symbol, interval) for symbol in symbols for interval in INTERVALS}
+    short_profile = isinstance(engine, ShortWatchEngine)
+    required = {(symbol, interval) for symbol in symbols
+                for interval in getattr(engine, "intervals", RSI_INTERVALS)}
     last_seen = {}
     started = time.monotonic()
 
@@ -219,7 +235,8 @@ async def monitor_connection(socket, symbols, engine, writer, stats, *,
             if key not in required:
                 raise CandleGap("Unexpected candle stream")
             # Buffered old updates may aid continuity, but cannot create delayed watch alerts.
-            current_ms = time.time_ns() // 1_000_000
+            local_ms = time.time_ns() // 1_000_000
+            current_ms = local_ms + (engine.clock_offset_ms if short_profile else 0)
             age = current_ms - event_ms
             if age < -1000:
                 raise CandleGap("Future exchange timestamp")
@@ -238,7 +255,10 @@ async def monitor_connection(socket, symbols, engine, writer, stats, *,
                                    or current_ms - bar.close_ms > 3000 or not stats.healthy))
             stats.closed_bars += 1
             writer.submit("closed_analysis", {"candle": bar.record(),
-                          "rsi": str(engine.series[key].rsi.value), "watch_id": watch["observation_id"] if watch else None}, current_ms)
+                          "rsi": None if short_profile else str(engine.series[key].rsi.value),
+                          "watch_id": watch["observation_id"] if watch else None}, current_ms)
+            if watch and short_profile:
+                watch["expires_ms"] = local_ms + 30_000
             if store:
                 store.commit(engine, watch, chats)
             if watch:
@@ -266,13 +286,15 @@ async def run_watch(symbols, output, duration=60, *, on_watch=None, telegram=Fal
     stats = WatchStats()
     token, chats = telegram_config(env_file=env_file) if telegram else (None, ())
     store = WatchStore(Path(output) / "watch.sqlite3")
-    engine = store.load()
+    engine = ShortWatchEngine()
+    engine.last_watch = {key: value for key, value in store.load().last_watch.items()
+                         if key[-1] == "WATCH_SHORT_REVERSAL"}
     store.expire(time.time_ns()//1_000_000, unhealthy=True)
     sending = asyncio.create_task(sender_loop(store, token, chats, lambda: stats.healthy)) if telegram else None
     async with AsyncRecorder(output) as writer:
-        writer.submit("watch_session", {"profile": "rsi-watch-1", "symbols": symbols,
+        writer.submit("watch_session", {"profile": PROFILE, "symbols": symbols,
                                         "rotation_seconds": rotation_seconds,
-                                        "intervals": list(INTERVALS), "orders_enabled": False},
+                                        "intervals": list(WATCH_INTERVALS), "orders_enabled": False},
                       time.time_ns() // 1_000_000)
         try:
             async with asyncio.timeout(duration if duration else None):
@@ -299,24 +321,26 @@ async def run_watch(symbols, output, duration=60, *, on_watch=None, telegram=Fal
                                           "min_volume": min_volume, "max_volume": max_volume},
                                           time.time_ns() // 1_000_000)
                             LOG.info("Futures altcoins: %s", ", ".join(selected))
-                        async with connect(build_kline_url(selected), open_timeout=15, close_timeout=2,
+                        async with connect(build_kline_url(selected, WATCH_INTERVALS), open_timeout=15, close_timeout=2,
                                            ping_interval=None, max_queue=32) as socket:
                             stats.connections += 1
                             stats.healthy = False
                             # Thin markets may go longer between kline updates.
-                            rotation = asyncio.timeout(rotation_seconds)
+                            rotation = asyncio.timeout(
+                                rotation_seconds if rotation_seconds is not None else
+                                AUTO_REFRESH_SECONDS if symbols is None else None)
                             try:
                                 async with rotation:
                                     await monitor_connection(
                                         socket, selected, engine, writer, stats, on_watch=on_watch,
                                         stream_timeout=45.0 if symbols is None else 10.0,
-                                        store=store, chats=chats, skip_unready=rotation_seconds is not None,
+                                        store=store, chats=chats, skip_unready=symbols is None,
                                     )
                             except TimeoutError:
                                 if not rotation.expired():
                                     raise
                         attempts = 0
-                        if rotation_seconds is not None:
+                        if symbols is None:
                             engine.reset_series()
                     except (OSError, TimeoutError, ConnectionClosed, InvalidHandshake,
                             ValueError, KeyError, TypeError) as exc:
@@ -342,11 +366,11 @@ async def run_watch(symbols, output, duration=60, *, on_watch=None, telegram=Fal
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Closed-candle RSI watch; no orders")
+    parser = argparse.ArgumentParser(description="Closed-candle short reversal alerts; no orders")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--symbols", nargs="+", help="Follow a fixed list of USDT perpetuals")
     selection.add_argument("--top-altcoins", type=int, choices=range(1, 21), metavar="1–20",
-                           default=DEFAULT_TOP_ALTCOINS, help="Rank by absolute 24h change (default: 8)")
+                           default=DEFAULT_TOP_ALTCOINS, help="Rank by positive 24h change (default: 8)")
     selection.add_argument("--rotate-futures", action="store_true",
                            help="Cycle through active USDT perpetuals in groups of 8")
     parser.add_argument("--rotation-seconds", type=float, default=300,
@@ -354,7 +378,7 @@ def main():
     parser.add_argument("--min-quote-volume", type=float, default=DEFAULT_MIN_VOLUME,
                         help="Minimum 24h volume in USDT for automatic selection (default: 1000000)")
     parser.add_argument("--max-quote-volume", type=float, default=DEFAULT_MAX_VOLUME,
-                        help="Maximum 24h volume in USDT for automatic selection (default: 50000000)")
+                        help="Maximum 24h volume in USDT for automatic selection (default: 10000000000)")
     parser.add_argument("--duration", type=float, default=60)
     parser.add_argument("--output", type=Path, default=Path("data/candle-watch"))
     parser.add_argument("--telegram", action="store_true", help="Explicitly enable sends to env allowlist")

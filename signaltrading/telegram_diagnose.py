@@ -10,6 +10,8 @@ import ssl
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
+from .notifications import read_env_value
+
 
 def query(token, method):
     if method not in ("getMe", "getWebhookInfo", "getUpdates"):
@@ -70,37 +72,6 @@ def diagnose(token, request=query):
                 chats[chat["id"]] = chat.get("type", "unknown")
     return {**report, "status": "CHATS_FOUND" if chats else "NO_RECENT_MESSAGES",
             "chats": [{"chat_id": ident, "type": kind} for ident, kind in chats.items()]}
-
-
-def read_env_value(path, name):
-    """Read only the token assignment; no shell execution/interpolation."""
-    tokens = []
-    try:
-        lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
-    except (OSError, UnicodeError):
-        raise ValueError("ENV_FILE_UNREADABLE") from None
-    for line in lines:
-        line = line.strip()
-        if line.startswith("export "):
-            line = line[7:].lstrip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        if key.strip() != name:
-            continue
-        value = value.strip()
-        if value.startswith(("'", '"')):
-            quote = value[0]
-            end = value.find(quote, 1)
-            if end < 0 or (value[end+1:].strip() and not value[end+1:].strip().startswith("#")):
-                raise ValueError("TOKEN_QUOTING_ERROR" if name == "TELEGRAM_BOT_TOKEN" else "CHAT_IDS_QUOTING_ERROR")
-            value = value[1:end]
-        else:
-            value = re.split(r"\s+#", value, maxsplit=1)[0].rstrip()
-        tokens.append(value)
-    if len(tokens) > 1:
-        raise ValueError("DUPLICATE_TOKEN_ASSIGNMENT" if name == "TELEGRAM_BOT_TOKEN" else "DUPLICATE_CHAT_IDS_ASSIGNMENT")
-    return tokens[0] if tokens else ""
 
 
 def read_env_token(path):

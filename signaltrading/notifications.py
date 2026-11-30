@@ -113,6 +113,25 @@ class WatchStore:
 
 
 def render_watch(watch):
+    if watch["kind"] == "WATCH_SHORT_REVERSAL":
+        quality = {3: "Khá", 4: "Cao"}[watch["score"]]
+        stamp = datetime.fromtimestamp(
+            watch["bar_close_ms"] / 1000, ZoneInfo("Asia/Ho_Chi_Minh")
+        ).strftime("%d/%m %H:%M:%S UTC+7")
+        evidence = ", ".join(label for key, label in (
+            ("bb_rejection", "quay vào BB trên 1m"),
+            ("breaks_low", "phá đáy nến 1m trước"),
+        ) if watch[key])
+        return (
+            f"⚠️ {watch['symbol']} · Theo dõi SHORT · {quality} ({watch['score']}/4)\n"
+            f"3 nến xanh 5m: +{Decimal(watch['pump_pct']):.2f}%\n"
+            f"RSI14 5m: {Decimal(watch['rsi_5m']):.1f} | "
+            f"Vượt BB trên: {Decimal(watch['bb_excess_width_5m']):.0%} độ rộng dải\n"
+            f"Nến đỏ 1m đóng: {watch['price']} | {stamp}\n"
+            f"Xác nhận: {evidence}\n"
+            f"Đỉnh tham chiếu: {watch['reference_high']}\n"
+            f"https://www.binance.com/en/futures/{watch['symbol']}"
+        )
     oversold = watch["kind"] == "WATCH_OVERSOLD"
     if watch["kind"] not in ("WATCH_OVERSOLD", "WATCH_OVERBOUGHT"):
         raise ValueError("Only RSI watch notifications are supported")
@@ -134,9 +153,39 @@ def render_watch(watch):
             f"ID: {watch['observation_id'][:12]}")
 
 
+def read_env_value(path, name):
+    """Read only the token assignment; no shell execution/interpolation."""
+    tokens = []
+    try:
+        lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeError):
+        raise ValueError("ENV_FILE_UNREADABLE") from None
+    for line in lines:
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        if key.strip() != name:
+            continue
+        value = value.strip()
+        if value.startswith(("'", '"')):
+            quote = value[0]
+            end = value.find(quote, 1)
+            if end < 0 or (value[end+1:].strip() and not value[end+1:].strip().startswith("#")):
+                raise ValueError("TOKEN_QUOTING_ERROR" if name == "TELEGRAM_BOT_TOKEN" else "CHAT_IDS_QUOTING_ERROR")
+            value = value[1:end]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].rstrip()
+        tokens.append(value)
+    if len(tokens) > 1:
+        raise ValueError("DUPLICATE_TOKEN_ASSIGNMENT" if name == "TELEGRAM_BOT_TOKEN" else "DUPLICATE_CHAT_IDS_ASSIGNMENT")
+    return tokens[0] if tokens else ""
+
+
 def telegram_config(environ=None, *, env_file=None):
     if env_file is not None:
-        from .telegram_diagnose import read_env_value
         env = {name: read_env_value(env_file, name) for name in
                ("TELEGRAM_BOT_TOKEN", "TELEGRAM_ALLOWED_CHAT_IDS")}
     else:

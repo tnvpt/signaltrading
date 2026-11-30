@@ -9,9 +9,12 @@ From checkout root, privately save straight-quoted token and numeric chat ID(s) 
 .venv/bin/python -m signaltrading.watch --duration 0 --telegram --env-file .env
 ```
 The first command validates configuration. The second sends a TEST message.
-The third sends RSI alerts on closed candles for the automatically selected
-Binance USDT perpetual altcoins (up to 8 by default, ranked by absolute 24h
-price change within the configured quote volume range). See the
+The third enables short-reversal watch alerts on closed candles for automatically
+selected Binance USDT perpetual altcoins (up to 8 by default, ranked by positive
+24h price change, with default 24h quote volume from 1 million to 10 billion USDT).
+The watcher builds aligned 5m bars from closed 1m candles; RSI14 and Bollinger bands
+filter a three-bar pump before a closed 1m rejection. These are observations,
+not confirmed entry recommendations. See the
 [watcher options](../README.md) for
 the volume filters, or use `--symbols` to monitor a fixed list.
 Explicit file overrides stale shell variables for both credentials without executing
@@ -27,8 +30,8 @@ the owner privately configures credentials and confirms intended destinations.
 Create bot using official @BotFather, open your bot and press Start. Privately
 obtain intended numeric chat ID using official Bot API guidance; group chat IDs
 may be negative. Never post token in chat/source/logs. Revoke leaked token.
-No Binance API key or trading permissions needed. Only RSI watch notifications,
-not confirmed entry recommendations, are implemented.
+No Binance API key or trading permissions needed. Watch notifications are not
+confirmed entry recommendations and never place orders.
 
 ## 2. Set environment without echoing token
 In an interactive WSL bash terminal, from project root:
@@ -71,12 +74,13 @@ do not blindly rerun, first check chat. No token is printed in sanitized errors.
 Without `--telegram`, no sends occur. Existing trade CLI is unchanged. State and
 outbox stored at data/candle-watch/watch.sqlite3, unique observation/destination
 constraint, FULL SQLite synchronization and single-owner Linux flock. Reuse the
-same output to resume checkpoints. No two writers to same output. Corrupt checkpoint
+same output to retain cooldowns. No two writers to same output. Corrupt checkpoint
 fails rather than silently resetting. Preserve DB/WAL during backup.
 
-REST bridges saved indicators when previous last candle exists unchanged in the
-250-row fetched history; otherwise full warmup and no historical watch flood.
-Saved cooldown survives either path. Pending alerts at restart are superseded;
+The short-reversal watcher reloads at least 255 closed 1m candles during warmup;
+minute history is rebuilt on reconnect/restart, without historical watch alerts.
+Saved short-watch cooldowns survive; older RSI cooldowns are not reused by this
+profile. Pending alerts at restart are superseded;
 in-flight deliveries become DELIVERY_UNKNOWN, never blindly resent. Destination
 auth/permission failure persistently disables it: inspect configuration, then
 use a separately reviewed maintenance procedure before re-enabling (no automatic
@@ -87,7 +91,8 @@ Run `.venv/bin/python -m unittest discover -s tests -v`. No live sends in tests.
 Only watch delivery, not grouping/edit-cancel/confirmed notices, implemented.
 No 24h soak claim, no latency guarantee, no known phone read time. SQLite operations
 are synchronous small transactions; measure load before broadening universe.
-No config migration across strategy version changes yet; keep rsi-watch-1 unchanged.
+No general config migration across strategy version changes yet. The current
+runtime profile is pump-reversal-short-1; old RSI render/checkpoint support remains.
 Cooldown/outbox tables have no retention yet; monitor disk. On notifier task failure,
 process reports it at next supervise iteration; independent always-on notifier
 health/alerts need further operational work. No real orders or x50/x100 safety claim.

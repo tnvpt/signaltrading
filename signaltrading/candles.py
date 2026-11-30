@@ -8,6 +8,8 @@ import hashlib
 
 INTERVALS = {"3m": 180_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000}
 
+CANDLE_INTERVALS = {"1m": 60_000, **INTERVALS}
+
 
 class CandleGap(ValueError):
     """History is discontinuous and must be re-warmed."""
@@ -47,11 +49,11 @@ class Candle:
         if (not isinstance(self.symbol, str) or not self.symbol.isascii()
                 or not self.symbol.isalnum() or self.symbol != self.symbol.upper()):
             raise ValueError("Invalid symbol")
-        if self.interval not in INTERVALS:
+        if self.interval not in CANDLE_INTERVALS:
             raise ValueError("Unsupported interval")
         integer(self.open_ms)
         integer(self.close_ms)
-        duration = INTERVALS[self.interval]
+        duration = CANDLE_INTERVALS[self.interval]
         if self.open_ms % duration or self.close_ms != self.open_ms + duration:
             raise ValueError("Invalid candle boundaries")
         for value in (self.open, self.high, self.low, self.close, self.volume):
