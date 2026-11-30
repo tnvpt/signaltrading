@@ -51,6 +51,15 @@ Ctrl+C để dừng. `--threshold-pct 2` là ngưỡng biến động tuyệt đ
 cửa sổ 30/60/180 giây. Đây là baseline cố định, **chưa phải đo bất thường theo
 lịch sử coin**, chưa có chuẩn hóa volume, trend filter hay tín hiệu vào lệnh.
 
+### Research/backtest (experimental)
+
+Các module `backtest_short`, `jdk_backtest`, `*_research` và
+`scalp_short_expanded` lưu mã nghiên cứu, không tự chạy cùng watcher và không
+đặt lệnh. Dữ liệu, báo cáo JSON và state vẫn được gitignore. Một số module cần
+báo cáo đầu vào từ lần nghiên cứu trước; fresh clone chưa có các file này.
+Xem [RESEARCH_TOOLS](docs/RESEARCH_TOOLS.md) để biết phụ thuộc và giới hạn.
+Kiểm tra cú pháp/import không chứng minh PnL hay tính đúng đắn của mô hình.
+
 ### Review RSI alerts with TradingAgents (optional)
 
 Install the TradingAgents CLI separately in Ubuntu and connect your ChatGPT
@@ -135,7 +144,8 @@ P0/P1a đang củng cố ingestion; chưa hoàn thành P1b (quote/mark/v2/benchm
 
 Chưa có order book, mark/index price, funding, OI, chart, FastAPI, AI,
 MEXC adapter, strategy reversal/continuation, mô phỏng khớp lệnh hay thanh lý.
-Replay hiện chỉ phát lại watch events, **không phải paper trading/PnL backtest**.
+`signaltrading.cli replay` chỉ phát lại watch events, **không phải PnL backtest**;
+các mô hình nghiên cứu riêng ở trên vẫn là thử nghiệm, chưa kiểm chứng giao dịch thật.
 Không thay nguồn Binance thành MEXC âm thầm. Không vượt hạn chế truy cập của sàn.
 Đòn bẩy cao có thể thanh lý trước khi xu hướng dự đoán xảy ra.
 
