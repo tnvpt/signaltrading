@@ -60,6 +60,10 @@ báo cáo đầu vào từ lần nghiên cứu trước; fresh clone chưa có c
 Xem [RESEARCH_TOOLS](docs/RESEARCH_TOOLS.md) để biết phụ thuộc và giới hạn.
 Kiểm tra cú pháp/import không chứng minh PnL hay tính đúng đắn của mô hình.
 
+`mexc_paper` là demo mô phỏng riêng, mặc định không Telegram; `focus_short` là
+watch thủ công tạm thời và **có gửi Telegram khi chạy**. Cả hai không nằm trong
+autostart, không đặt lệnh thật. Đọc phần demo trong tài liệu trên trước khi dùng.
+
 ### Review RSI alerts with TradingAgents (optional)
 
 Install the TradingAgents CLI separately in Ubuntu and connect your ChatGPT
@@ -142,8 +146,10 @@ P0/P1a đang củng cố ingestion; chưa hoàn thành P1b (quote/mark/v2/benchm
 
 ## Phạm vi chưa triển khai
 
-Chưa có order book, mark/index price, funding, OI, chart, FastAPI, AI,
-MEXC adapter, strategy reversal/continuation, mô phỏng khớp lệnh hay thanh lý.
+Chưa có execution giao dịch thật, order book, mark/index-price collector, OI,
+chart, FastAPI, adapter MEXC tích hợp collector hay mô hình thanh lý. Nghiên cứu
+funding/reversal và demo MEXC paper-only tách riêng, chưa phải mô phỏng khớp lệnh
+được kiểm chứng hay chứng nhận chiến lược.
 `signaltrading.cli replay` chỉ phát lại watch events, **không phải PnL backtest**;
 các mô hình nghiên cứu riêng ở trên vẫn là thử nghiệm, chưa kiểm chứng giao dịch thật.
 Không thay nguồn Binance thành MEXC âm thầm. Không vượt hạn chế truy cập của sàn.

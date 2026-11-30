@@ -46,6 +46,30 @@ specific win rate. Backtest date arguments use UTC+7; other research modules may
 use fixed UTC windows. Several scripts require a much larger symbol universe or
 complete archived months, so the two-symbol example is not a full reproduction.
 
+## Manual watch and paper-only demos
+
+Neither tool is started by the main watcher/autostart. Both are experimental and
+use Linux/WSL. They call public market-data endpoints, never exchange order APIs.
+
+- `signaltrading.focus_short`: temporary single-symbol failed-rebound watch,
+  requiring `--symbol` and a timezone-aware ISO `--anchor`; `--hours` defaults to
+  four (maximum twelve). **Running this tool enables Telegram sends** using
+  `--env-file` (default `.env`); there is no local-only flag. Review credentials
+  and destinations before invoking it. `--help` is safe and sends nothing.
+- `signaltrading.mexc_paper`: paper-only MEXC quote/candle runner. Defaults are
+  `EUL_USDT`, four hours, `data/mexc-paper.sqlite3`, 0.75R target, 0.08% fee per
+  side and 0.1% slippage per side. Telegram is disabled unless `--telegram` is
+  supplied, which explicitly reads `.env`. It imports scalp research helpers.
+  State uses SQLite and a single-owner file lock; use a separate state file when
+  changing symbol or cost/target assumptions.
+
+The displayed x10/margin and local TP/SL are simulation calculations, not real
+exchange orders or protective stops. Paper positions are evaluated only on
+observed quotes, so outages can delay exits. An existing position can keep the
+runner alive beyond `--hours`; there is no guarantee of a five-minute exit or a
+liquidation model. Unit tests cover sizing, costs, local exits and state helpers,
+not live MEXC endpoint compatibility or full strategy/notification acceptance.
+
 ## Limits
 
 - Candle simulations have simplified execution and cost assumptions; intrabar
