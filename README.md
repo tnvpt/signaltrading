@@ -53,6 +53,18 @@ lịch sử coin**, chưa có chuẩn hóa volume, trend filter hay tín hiệu 
 
 ### Research/backtest (experimental)
 
+M5 structure / M1 candle pullback có profile riêng, **không thay watcher đang chạy**.
+Đặc tả và kết quả: [M1_PULLBACK](docs/M1_PULLBACK.md).
+Scanner chỉ phát `WATCH_ONLY`, không đặt lệnh, không khẳng định có lợi nhuận.
+
+```bash
+/home/tuan/project/myproject/signalcryto/.venv/bin/python -m signaltrading.m1_watch --symbols BTCUSDT ETHUSDT SOLUSDT --once
+```
+
+Tùy chọn Telegram thử nghiệm cần cả `--telegram --experimental-watch` và
+`--env-file /home/tuan/project/myproject/signalcryto/.env`; không gửi mặc định.
+Profile này chưa đạt cổng lợi nhuận, không dùng làm tín hiệu giao dịch thật.
+
 Các module `backtest_short`, `jdk_backtest`, `*_research` và
 `scalp_short_expanded` lưu mã nghiên cứu, không tự chạy cùng watcher và không
 đặt lệnh. Dữ liệu, báo cáo JSON và state vẫn được gitignore. Một số module cần

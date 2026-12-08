@@ -13,8 +13,15 @@ evidence that a strategy is safe for live trading.
 
 ## Entry points and prerequisites
 
+**Recovery notice (2026-12-07):** corrupt sources/import caches were repaired or
+quarantined. Historical M1/ETH JSON artifacts were also damaged and must not be
+silently rehashed. See [BACKTEST_RECOVERY](BACKTEST_RECOVERY.md) for validated
+commands, compatibility changes and the new SKYAI research-only smoke result.
+
 | Module | Purpose | Local prerequisite |
 | --- | --- | --- |
+| `signaltrading.research_health` | Detect source NULs/syntax and broken bytecode; optional backed-up cache quarantine | Local checkout only; no network |
+| `signaltrading.symbol_backtest` | Single-symbol fixed-window M5/M1 prepare, offline replay, summary and verification | Explicit cache/output; public Binance preparation, no credentials/orders |
 | `signaltrading.backtest_short` | Closed-bar short signals and virtual positions, chronological development/holdout split | Explicit symbols, dates and output; `--archive` selects public monthly archives |
 | `signaltrading.jdk_backtest` | Price-only failed-break candidates | Helper selected through `backtest_short --jdk`, not a standalone CLI |
 | `signaltrading.long_short_research` | Compare deterministic long/short rules | `data/short-entry-65-trades.json` containing the research symbol universe |
@@ -27,6 +34,8 @@ evidence that a strategy is safe for live trading.
 | `signaltrading.scalp_research` | Five-minute maximum-hold candle simulations | `data/short-entry-65-trades.json` |
 | `signaltrading.scalp_short_expanded` | Expand a frozen short-scalp rule across months | `data/scalp-five-minute-research.json` |
 | `signaltrading.scalp_room_research` | Compare scalp room/cost filters | `data/scalp-five-minute-research.json` |
+| `signaltrading.session_vwap_research` | Offline session VWAP range/trend hypotheses; no original Pine parity or profitability claim | Explicit weekly source reports, matching `data/binance-weekly-cache`, tick assumptions; see [SESSION_VWAP_RESEARCH](SESSION_VWAP_RESEARCH.md) |
+| `signaltrading.session_vwap_expanded` | Frozen six-month VWAP study, public archive preparation then offline replay; no orders | See [SESSION_VWAP_EXPANDED](SESSION_VWAP_EXPANDED.md) for preregistered scope and [SESSION_VWAP_EXPANDED_RESULTS](SESSION_VWAP_EXPANDED_RESULTS.md) for observed negative base-cost results |
 
 Create the ignored `data/` directory before running research entry points. Reports,
 raw data, credentials and runtime state are deliberately not committed. A fresh
@@ -71,6 +80,11 @@ liquidation model. Unit tests cover sizing, costs, local exits and state helpers
 not live MEXC endpoint compatibility or full strategy/notification acceptance.
 
 ## Limits
+
+For the new offline Long-continuation / Short-failed-breakout baseline, contracts,
+execution assumptions and remaining research gates, see
+[MOMENTUM_RESEARCH](MOMENTUM_RESEARCH.md). It replays local candle logs only and
+does not change the live watcher.
 
 - Candle simulations have simplified execution and cost assumptions; intrabar
   ordering, spread, slippage, funding and liquidation are not uniformly modeled.
