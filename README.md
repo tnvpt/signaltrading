@@ -77,6 +77,11 @@ drawdown đánh dấu theo giờ) nằm trong
 [TREND_SHORT](docs/TREND_SHORT.md); đây là nghiên cứu in-sample trên thị trường
 giảm, không phải cam kết lợi nhuận.
 
+Quy trình walk-forward có purge/embargo, chọn tham số trên train, stress phí 2x/3x
+và cổng promotion nằm trong [STRATEGY_PROMOTION](docs/STRATEGY_PROMOTION.md);
+chạy bằng `tools/walk_forward_trend_short.py`. Một báo cáo có thể qua cổng research
+nhưng vẫn không được phép đặt lệnh thật.
+
 `mexc_paper` là demo mô phỏng riêng, mặc định không Telegram; `focus_short` là
 watch thủ công tạm thời và **có gửi Telegram khi chạy**. Cả hai không nằm trong
 autostart, không đặt lệnh thật. Đọc phần demo trong tài liệu trên trước khi dùng.

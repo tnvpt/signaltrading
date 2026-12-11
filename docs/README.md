@@ -20,8 +20,10 @@ Addendum **telegram-spec-1** specifies primary Telegram delivery and independent
 8. [PAPER_BROKER.md](PAPER_BROKER.md): fills, exits, fees and accounting.
 9. [SIGNAL_AND_API.md](SIGNAL_AND_API.md): lifecycle, delivery and proposed API.
 10. [VALIDATION_PLAN.md](VALIDATION_PLAN.md): acceptance and research gates.
-11. [OPERATIONS.md](OPERATIONS.md): operational safeguards.
-12. [TASKS.md](TASKS.md): implementation sequence and definition of done.
+11. [STRATEGY_PROMOTION.md](STRATEGY_PROMOTION.md): purged walk-forward protocol,
+    promotion gates and current research status.
+12. [OPERATIONS.md](OPERATIONS.md): operational safeguards.
+13. [TASKS.md](TASKS.md): implementation sequence and definition of done.
 
 Primary user notification: [TELEGRAM_ALERTS.md](TELEGRAM_ALERTS.md). Read alongside
 RESEARCH_PROFILE and SIGNAL_AND_API before notifier implementation.

@@ -125,6 +125,38 @@ Adding the smaller alts lowers the return but keeps every split positive.
 - **Exits:** all 117 base trades exited on time; the 10% stop never triggered in
   the 4-major sample. The stop is a tail-risk cap, not a source of the result.
 
+## Walk-forward check
+
+The fixed-split result above is not sufficient for promotion. A purged rolling
+check selects parameters on each train window only and evaluates the following
+test window. Protocol, gates and current evidence:
+[STRATEGY_PROMOTION](STRATEGY_PROMOTION.md).
+
+```bash
+.venv/bin/python tools/walk_forward_trend_short.py \
+  data/roi60-BTCUSDT data/roi60-ETHUSDT data/roi60-SOLUSDT data/roi60-BNBUSDT \
+  --output data/walk-forward-majors4.json
+```
+
+Observed on 2026-10-12 to 2026-12-08 with 21-day train, 7-day test, 7-day step
+and 36-hour embargo:
+
+| Item | Result |
+| --- | ---: |
+| folds | 4 |
+| test trades | 48 |
+| compound test return | +25.11% |
+| max marked drawdown | 7.19% |
+| positive folds | 75.0% |
+| 2x cost return | +22.25% |
+| always-short benchmark | +24.29% |
+| top-fold share | 62.3% |
+| promotion eligible | **NO** |
+
+The concentration gate fails: one fold contributes 62.3% of total test PnL,
+above the 50% limit. The always-short benchmark is almost identical, so most of
+the result is short market beta. The model remains research-only.
+
 ## Why this is not a universal edge
 
 1. The cache covers a strongly bearish crypto window. BTC, ETH, SOL, BNB, XRP and
@@ -142,6 +174,8 @@ Adding the smaller alts lowers the return but keeps every split positive.
    observed funding rate can be traded at the mark price without basis risk.
 7. The drawdown is an hourly marked curve, not a tick-level equity curve.
 
-Do not present this as guaranteed profit. If it is used further, the honest next
-steps are a fresh untouched window, walk-forward selection with a fixed protocol,
-and a paper-trading period.
+Do not present this as guaranteed profit. The walk-forward check above also
+fails the concentration gate. The honest next steps are a longer untouched
+window, a market-neutral or cross-sectional candidate evaluated under the same
+protocol, and a paper-trading period. See
+[STRATEGY_PROMOTION](STRATEGY_PROMOTION.md) for the gates.
