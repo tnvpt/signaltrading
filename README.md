@@ -72,6 +72,11 @@ báo cáo đầu vào từ lần nghiên cứu trước; fresh clone chưa có c
 Xem [RESEARCH_TOOLS](docs/RESEARCH_TOOLS.md) để biết phụ thuộc và giới hạn.
 Kiểm tra cú pháp/import không chứng minh PnL hay tính đúng đắn của mô hình.
 
+Backtest short theo xu hướng giờ (EMA + funding, có phí/slippage/funding và
+drawdown đánh dấu theo giờ) nằm trong
+[TREND_SHORT](docs/TREND_SHORT.md); đây là nghiên cứu in-sample trên thị trường
+giảm, không phải cam kết lợi nhuận.
+
 `mexc_paper` là demo mô phỏng riêng, mặc định không Telegram; `focus_short` là
 watch thủ công tạm thời và **có gửi Telegram khi chạy**. Cả hai không nằm trong
 autostart, không đặt lệnh thật. Đọc phần demo trong tài liệu trên trước khi dùng.

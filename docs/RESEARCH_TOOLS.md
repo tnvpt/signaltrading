@@ -23,6 +23,7 @@ commands, compatibility changes and the new SKYAI research-only smoke result.
 | `signaltrading.research_health` | Detect source NULs/syntax and broken bytecode; optional backed-up cache quarantine | Local checkout only; no network |
 | `signaltrading.symbol_backtest` | Single-symbol fixed-window M5/M1 prepare, offline replay, summary and verification | Explicit cache/output; public Binance preparation, no credentials/orders |
 | `signaltrading.pump_fade` | Causal strong-pump rejection short with fixed target/tight stop; run via `tools/backtest_reversal_short.py` | Explicit `symbol_backtest` caches; optional BTC regime cache; see [PUMP_FADE](PUMP_FADE.md) |
+| `signaltrading.trend_short` | Causal hourly EMA trend-short portfolio with hold, stop, funding and marked-equity drawdown; run via `tools/backtest_trend_short.py` | Explicit `symbol_backtest` caches and their funding files; see [TREND_SHORT](TREND_SHORT.md) |
 | `signaltrading.backtest_short` | Closed-bar short signals and virtual positions, chronological development/holdout split | Explicit symbols, dates and output; `--archive` selects public monthly archives |
 | `signaltrading.jdk_backtest` | Price-only failed-break candidates | Helper selected through `backtest_short --jdk`, not a standalone CLI |
 | `signaltrading.long_short_research` | Compare deterministic long/short rules | `data/short-entry-65-trades.json` containing the research symbol universe |
