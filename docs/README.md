@@ -22,8 +22,12 @@ Addendum **telegram-spec-1** specifies primary Telegram delivery and independent
 10. [VALIDATION_PLAN.md](VALIDATION_PLAN.md): acceptance and research gates.
 11. [STRATEGY_PROMOTION.md](STRATEGY_PROMOTION.md): purged walk-forward protocol,
     promotion gates and current research status.
-12. [OPERATIONS.md](OPERATIONS.md): operational safeguards.
-13. [TASKS.md](TASKS.md): implementation sequence and definition of done.
+12. [CAPITAL_PROFILE.md](CAPITAL_PROFILE.md): 10M VND sizing, leverage,
+    minimum-notional and liquidation-buffer limits.
+13. [TREND_REGIME.md](TREND_REGIME.md): 3-year trend long/short walk-forward and
+    its rejection evidence.
+14. [OPERATIONS.md](OPERATIONS.md): operational safeguards.
+15. [TASKS.md](TASKS.md): implementation sequence and definition of done.
 
 Primary user notification: [TELEGRAM_ALERTS.md](TELEGRAM_ALERTS.md). Read alongside
 RESEARCH_PROFILE and SIGNAL_AND_API before notifier implementation.

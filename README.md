@@ -82,6 +82,13 @@ và cổng promotion nằm trong [STRATEGY_PROMOTION](docs/STRATEGY_PROMOTION.md
 chạy bằng `tools/walk_forward_trend_short.py`. Một báo cáo có thể qua cổng research
 nhưng vẫn không được phép đặt lệnh thật.
 
+Profile vốn 10 triệu VND (≈380 USDT), sizing theo rủi ro, đòn bẩy hiệu dụng ≤1x và
+buffer thanh lý nằm trong [CAPITAL_PROFILE](docs/CAPITAL_PROFILE.md). Chiến lược
+trend long/short 3 năm trên BTC/ETH/SOL đã được chạy walk-forward và **bị loại**:
+lỗ −26,77% (long/short) và −11,59% (long-only), chủ yếu do phí/slippage ăn hết
+gross edge. Xem [TREND_REGIME](docs/TREND_REGIME.md); không hạ gate và không đưa
+chiến lược này vào tiền thật.
+
 `mexc_paper` là demo mô phỏng riêng, mặc định không Telegram; `focus_short` là
 watch thủ công tạm thời và **có gửi Telegram khi chạy**. Cả hai không nằm trong
 autostart, không đặt lệnh thật. Đọc phần demo trong tài liệu trên trước khi dùng.

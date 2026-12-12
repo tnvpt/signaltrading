@@ -219,16 +219,45 @@ bound (-0.035% daily), the benchmark excess (-4.39 pp), the benchmark-relative
 bootstrap gate and the top-fold share (67.4%). Adding smaller alts does not fix
 the problem; on eight symbols the strategy is worse than simply staying short.
 
+### Trend regime long/short, 2023-12 → 2026-12
+
+The next candidate used 1h BTC/ETH/SOL data, 90-day train / 30-day test /
+30-day step, a 72-hour embargo and 18 pre-registered candidates. It was rejected
+by every profit gate. Full evidence: [TREND_REGIME](TREND_REGIME.md).
+
+| Metric | Long/short | Long-only fallback |
+| --- | ---: | ---: |
+| Compound return | −26.77% | −11.59% |
+| Max drawdown | 42.79% | 24.51% |
+| Positive folds | 43.8% | 37.5% |
+| Bootstrap lower daily | −0.097% | −0.052% |
+| 2x cost return | −61.56% | −38.41% |
+| Benchmark (buy-and-hold) | −47.28% | −47.28% |
+| Benchmark excess | +20.51 pp | +35.69 pp |
+| Promotion eligible | **NO** | **NO** |
+
+Cost attribution explains the failure: the long/short model had +47.37 USDT
+gross PnL but paid 136.34 USDT in fees and slippage over 1,517 test trades. The
+gross edge existed but was smaller than the cost of trading it at 380 USDT. This
+is a turnover problem, not a reason to loosen gates.
+
 ## 8. Next research candidates
 
 In priority order, evaluated under this same protocol:
 
-1. **Funding carry** — spot long plus perpetual short, market-neutral, funding
-   and basis modeled; see `signaltrading.carry_research`.
-2. **Cross-sectional long-short basket** — dollar-neutral momentum/reversal with
-   funding-aware ranking; see `signaltrading.basket_research`.
-3. **Regime trend long/short** — volatility-targeted, both directions; see
-   `signaltrading.regime_research`.
+1. **Lower-turnover regime trend** — daily or 4h signals, hold 1–4 weeks, enter
+   only on regime flips, and model maker/limit fills. The 1h model lost to
+   turnover, so the next test must reduce trades before adding complexity.
+2. **Funding carry when capital grows** — spot long plus perpetual short,
+   market-neutral, funding and basis modeled; see
+   `signaltrading.carry_research`. Not viable at 380 USDT after fees and minimum
+   notionals.
+3. **Cross-sectional long-short basket** — dollar-neutral momentum/reversal with
+   funding-aware ranking; see `signaltrading.basket_research`. Needs a larger
+   universe and more capital than 10M VND.
+4. **Paper-only observation** — if no candidate passes, keep the account in cash
+   and paper-trade the process rather than forcing a live strategy.
 
-Do not add another short-only filter to the current 60-day window. That would
-increase selection bias without adding out-of-sample evidence.
+Do not add another short-only filter to the current 60-day window. Do not re-tune
+the rejected trend-regime grid on its own test windows. Both would increase
+selection bias without new out-of-sample evidence.
