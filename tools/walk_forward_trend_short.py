@@ -137,6 +137,13 @@ def main():
     parser.add_argument("--min-bootstrap-lower-daily-pct", type=float, default=0.0)
     parser.add_argument("--min-stress-2x-return-pct", type=float, default=0.0)
     parser.add_argument("--max-top-fold-share", type=float, default=0.5)
+    parser.add_argument("--min-benchmark-excess-pct", type=float, default=0.0,
+                        help="required return above the always-short control (default 0)")
+    parser.add_argument("--max-benchmark-dd-ratio", type=float, default=1.0,
+                        help="strategy drawdown / benchmark drawdown cap (default 1.0)")
+    parser.add_argument("--min-bootstrap-excess-lower-daily-pct", type=float,
+                        default=0.0,
+                        help="bootstrap lower bound for daily excess vs benchmark (default 0)")
     args = parser.parse_args()
 
     if args.output.exists():
@@ -150,6 +157,8 @@ def main():
         parser.error("--min-trades must be non-negative")
     if args.bootstrap_blocks < 1 or args.bootstrap_samples < 1:
         parser.error("Bootstrap blocks and samples must be positive")
+    if args.max_benchmark_dd_ratio <= 0:
+        parser.error("--max-benchmark-dd-ratio must be positive")
 
     base = parse_object(args.base_config, "--base-config", parser)
     grid = parse_grid(args.grid, parser)
@@ -252,7 +261,11 @@ def main():
             min_bootstrap_observations=2 * args.bootstrap_blocks,
             min_bootstrap_lower_daily_pct=args.min_bootstrap_lower_daily_pct,
             min_stress_2x_return_pct=args.min_stress_2x_return_pct,
-            max_top_fold_share=args.max_top_fold_share)
+            max_top_fold_share=args.max_top_fold_share,
+            min_benchmark_excess_pct=args.min_benchmark_excess_pct,
+            max_benchmark_dd_ratio=args.max_benchmark_dd_ratio,
+            min_bootstrap_lower_excess_daily_pct=(
+                args.min_bootstrap_excess_lower_daily_pct))
         gates = walk_forward.promotion_gates(summary, thresholds)
     else:
         summary = None
@@ -265,7 +278,9 @@ def main():
               f"return={summary['compound_return_pct']:+.2f}% "
               f"dd={summary['max_drawdown_pct']:.2f}% "
               f"positive_folds={summary['positive_fold_pct']:.1f}% "
-              f"stress2x={summary['stress_2x_return_pct']}")
+              f"stress2x={summary['stress_2x_return_pct']} "
+              f"benchmark={summary['benchmark_return_pct']} "
+              f"excess={summary['benchmark_excess_pct']}")
     print("promotion gates")
     for gate in gates:
         print(f"  {'PASS' if gate['passed'] else 'FAIL'} {gate['name']:32s} "
@@ -291,6 +306,12 @@ def main():
             "bootstrap_blocks": args.bootstrap_blocks,
             "bootstrap_samples": args.bootstrap_samples,
             "bootstrap_seed": args.seed,
+            "gates": {
+                "min_benchmark_excess_pct": args.min_benchmark_excess_pct,
+                "max_benchmark_dd_ratio": args.max_benchmark_dd_ratio,
+                "min_bootstrap_lower_excess_daily_pct": (
+                    args.min_bootstrap_excess_lower_daily_pct),
+            },
         },
         "data": {
             "symbols": [data.symbol for data in datasets],

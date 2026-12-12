@@ -58,15 +58,21 @@ def rolling_windows(start, end, train, test, step, embargo=0):
     return windows
 
 
+def _daily_marks(curve):
+    """Last marked equity per UTC day, keyed by the day start in milliseconds."""
+    daily = {}
+    for timestamp, value in curve:
+        daily[(timestamp // DAY) * DAY] = float(value)
+    return daily
+
+
 def daily_returns(curve, initial):
     """Last marked equity per UTC day, converted to simple daily returns."""
     if not curve:
         return []
     if float(initial) <= 0:
         raise ValueError("Initial equity must be positive")
-    daily = {}
-    for timestamp, value in curve:
-        daily[(timestamp // DAY) * DAY] = float(value)
+    daily = _daily_marks(curve)
     previous, returns = float(initial), []
     for day in sorted(daily):
         value = daily[day]
@@ -75,6 +81,31 @@ def daily_returns(curve, initial):
         returns.append(value / previous - 1.0)
         previous = value
     return returns
+
+
+def daily_excess_returns(curve, benchmark, initial):
+    """Daily strategy minus benchmark returns on days both curves mark equity.
+
+    Only common days are compared, so a benchmark that misses a mark is reported
+    as missing evidence rather than silently counted as zero.
+    """
+    if not curve or not benchmark:
+        return []
+    if float(initial) <= 0:
+        raise ValueError("Initial equity must be positive")
+    strategy_marks, benchmark_marks = _daily_marks(curve), _daily_marks(benchmark)
+    previous_strategy, previous_benchmark = float(initial), float(initial)
+    excess = []
+    for day in sorted(set(strategy_marks) & set(benchmark_marks)):
+        strategy_value = strategy_marks[day]
+        benchmark_value = benchmark_marks[day]
+        if min(strategy_value, benchmark_value,
+               previous_strategy, previous_benchmark) <= 0:
+            raise ValueError("Equity must remain positive")
+        excess.append((strategy_value / previous_strategy - 1.0)
+                      - (benchmark_value / previous_benchmark - 1.0))
+        previous_strategy, previous_benchmark = strategy_value, benchmark_value
+    return excess
 
 
 def chain_curves(curves, initial):
@@ -176,13 +207,35 @@ def summarize_folds(folds, initial=10000.0, bootstrap_block=7,
         returns.extend(daily_returns(fold["test"]["equity_curve"], initial))
 
     stress = {}
+    stress_curves = {}
     for name in ("stress_2x", "stress_3x", "benchmark"):
         curves = [fold[name]["equity_curve"] for fold in evaluated if fold.get(name)]
-        stress[name] = _compound_return(curves, initial)[0] if len(curves) == len(evaluated) else None
+        if len(curves) == len(evaluated):
+            stress_curves[name] = curves
+            stress[name] = _compound_return(curves, initial)[0]
+        else:
+            stress[name] = None
+
+    benchmark_curve = stress_curves.get("benchmark")
+    benchmark_drawdown = (max_drawdown(chain_curves(benchmark_curve, initial), initial)
+                          if benchmark_curve else None)
+    benchmark_daily = ([value for fold in evaluated
+                        for value in daily_returns(fold["benchmark"]["equity_curve"], initial)]
+                       if benchmark_curve else [])
+    excess_daily = ([value for fold in evaluated
+                     for value in daily_excess_returns(
+                         fold["test"]["equity_curve"],
+                         fold["benchmark"]["equity_curve"], initial)]
+                    if benchmark_curve else [])
+    excess = (compound - stress["benchmark"]
+              if stress["benchmark"] is not None else None)
+    excess_lower = (block_bootstrap_lower(excess_daily, block=bootstrap_block,
+                                          samples=bootstrap_samples, seed=seed)
+                    if benchmark_curve else None)
 
     pnls = [float(fold["test"]["pnl"]) for fold in evaluated]
     total_pnl = sum(pnls)
-    top_share = (max(pnls) / total_pnl if total_pnl > 0 else None)
+    top_share = max(pnls) / total_pnl if total_pnl > 0 else None
     fold_returns = [float(fold["test"]["return_pct"]) for fold in evaluated]
     wins = sum(int(fold["test"].get("wins", 0)) for fold in evaluated)
     trades = sum(int(fold["test"].get("trades", 0)) for fold in evaluated)
@@ -210,6 +263,12 @@ def summarize_folds(folds, initial=10000.0, bootstrap_block=7,
         "stress_2x_return_pct": stress["stress_2x"],
         "stress_3x_return_pct": stress["stress_3x"],
         "benchmark_return_pct": stress["benchmark"],
+        "benchmark_max_drawdown_pct": benchmark_drawdown,
+        "benchmark_daily_observations": len(benchmark_daily),
+        "excess_daily_observations": len(excess_daily),
+        "benchmark_excess_pct": excess,
+        "bootstrap_lower_excess_daily_pct": (excess_lower * 100.0
+                                             if excess_lower is not None else None),
     }
 
 
@@ -226,6 +285,9 @@ class Thresholds:
     min_bootstrap_lower_daily_pct: float = 0.0
     min_stress_2x_return_pct: float = 0.0
     max_top_fold_share: float = 0.5
+    min_benchmark_excess_pct: float = 0.0
+    max_benchmark_dd_ratio: float = 1.0
+    min_bootstrap_lower_excess_daily_pct: float = 0.0
 
     def __post_init__(self):
         if min(self.min_folds, self.min_trades,
@@ -233,6 +295,8 @@ class Thresholds:
             raise ValueError("Count thresholds must be non-negative")
         if not 0 <= self.max_top_fold_share <= 1:
             raise ValueError("max_top_fold_share must be in [0, 1]")
+        if self.max_benchmark_dd_ratio <= 0:
+            raise ValueError("max_benchmark_dd_ratio must be positive")
 
 
 def promotion_gates(summary, thresholds=None):
@@ -272,6 +336,23 @@ def promotion_gates(summary, thresholds=None):
     check("top_fold_share",
           share is not None and share <= thresholds.max_top_fold_share,
           share, thresholds.max_top_fold_share)
+    excess = summary.get("benchmark_excess_pct")
+    check("benchmark_excess_pct",
+          excess is not None and excess > thresholds.min_benchmark_excess_pct,
+          excess, thresholds.min_benchmark_excess_pct)
+    benchmark_dd = summary.get("benchmark_max_drawdown_pct")
+    ratio = (summary["max_drawdown_pct"] / benchmark_dd
+             if benchmark_dd not in (None, 0) else None)
+    dd_ok = (benchmark_dd == 0 and summary["max_drawdown_pct"] == 0
+             if benchmark_dd == 0
+             else ratio is not None and ratio <= thresholds.max_benchmark_dd_ratio)
+    check("benchmark_dd_ratio", benchmark_dd is not None and dd_ok,
+          ratio, thresholds.max_benchmark_dd_ratio)
+    excess_lower = summary.get("bootstrap_lower_excess_daily_pct")
+    check("bootstrap_lower_excess_daily_pct",
+          excess_lower is not None
+          and excess_lower > thresholds.min_bootstrap_lower_excess_daily_pct,
+          excess_lower, thresholds.min_bootstrap_lower_excess_daily_pct)
     return checks
 
 

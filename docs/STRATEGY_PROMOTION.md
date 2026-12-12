@@ -113,6 +113,8 @@ Report at least:
 - block-bootstrap lower bound of mean daily return;
 - stress results at 2x and 3x costs;
 - always-short or relevant benchmark return;
+- benchmark excess return and its block-bootstrap lower bound;
+- drawdown relative to the benchmark;
 - parameter stability across neighbouring values;
 - capacity and slippage at intended size.
 
@@ -134,6 +136,14 @@ Defaults in `signaltrading.walk_forward.Thresholds`:
 | bootstrap lower bound | > 0% daily | positive lower confidence bound |
 | 2x cost return | > 0% | survives doubled costs |
 | top-fold share | ≤ 50% | no single fold dominates PnL |
+| benchmark excess | > 0 pp | beats the always-short/control after costs |
+| drawdown vs benchmark | ≤ 1.0x | drawdown no worse than the control |
+| bootstrap excess lower bound | > 0% daily | lower confidence bound of daily excess return is positive |
+
+The benchmark-relative gates are mandatory. A short-only model in a falling
+market can look profitable while only harvesting market beta; without these
+gates it would be promoted without an edge. If the report has no benchmark, the
+gates fail rather than pass silently.
 
 These are governance minima, not statistical guarantees. They are intentionally
 strict for a small sample. A `FAIL` is useful evidence, not a bug to tune away.
@@ -191,18 +201,23 @@ Observed on 2026-10-12 to 2026-12-08, four families, 21-day train / 7-day test /
 | positive folds | 75.0% |
 | 2x cost return | +22.25% |
 | always-short benchmark | +24.29% |
+| benchmark max drawdown | 11.20% |
+| benchmark excess | +0.82 pp |
+| bootstrap lower excess | −0.159% daily |
 | top-fold share | 62.3% |
 | promotion eligible | **NO** |
 
-The only failed gate is PnL concentration: one fold contributes 62.3% of total
-test PnL, above the 50% limit. The benchmark is also almost identical to the
-strategy, confirming that most of the result is short market beta rather than
-filter alpha. This model remains research-only.
+The run fails PnL concentration (one fold contributes 62.3% of total test PnL)
+and the benchmark-relative bootstrap gate: the daily excess return over
+always-short is not reliably positive. The point estimate beats the benchmark by
+only 0.82 pp while taking less drawdown, so the filter does not demonstrate
+durable alpha. This model remains research-only.
 
 The same protocol on all eight cached symbols produces +20.90% compound test
-return, 9.56% max drawdown and 75% positive folds, but fails both the bootstrap
-lower bound (-0.035% daily) and the top-fold share (67.4%). Adding smaller alts
-does not fix the concentration problem.
+return, 9.56% max drawdown and 75% positive folds, but fails the bootstrap lower
+bound (-0.035% daily), the benchmark excess (-4.39 pp), the benchmark-relative
+bootstrap gate and the top-fold share (67.4%). Adding smaller alts does not fix
+the problem; on eight symbols the strategy is worse than simply staying short.
 
 ## 8. Next research candidates
 

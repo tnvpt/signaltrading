@@ -53,6 +53,15 @@ class ReturnTests(unittest.TestCase):
         self.assertAlmostEqual(chained[1][1], 10890)
         self.assertAlmostEqual(walk_forward.max_drawdown(chained, 10000), 1.0)
 
+    def test_daily_excess_returns_subtract_benchmark_on_common_days(self):
+        strategy = [(0, 10200), (DAY, 10300)]
+        benchmark = [(0, 10100), (DAY, 10150)]
+        excess = walk_forward.daily_excess_returns(strategy, benchmark, 10000)
+        self.assertAlmostEqual(excess[0], 0.01)
+        self.assertAlmostEqual(excess[1],
+                               10300 / 10200 - 10150 / 10100, places=12)
+        self.assertEqual(walk_forward.daily_excess_returns(strategy, [], 10000), [])
+
 
 class SelectionTests(unittest.TestCase):
     def test_objective_requires_minimum_trades(self):
@@ -116,7 +125,10 @@ class SummaryTests(unittest.TestCase):
         self.assertAlmostEqual(summary["top_fold_share"], 100.0 / 150.0)
         self.assertAlmostEqual(summary["stress_2x_return_pct"], 3.0301)
         self.assertAlmostEqual(summary["benchmark_return_pct"], 1.204806, places=4)
+        self.assertAlmostEqual(summary["benchmark_excess_pct"], 0.785, places=3)
+        self.assertIsNotNone(summary["benchmark_max_drawdown_pct"])
         self.assertIsNotNone(summary["bootstrap_lower_daily_pct"])
+        self.assertIsNotNone(summary["bootstrap_lower_excess_daily_pct"])
 
     def test_skipped_fold_does_not_count_as_evidence(self):
         folds = [self.fold(1.0, 100), {"skipped": "NO_TRAIN_CANDIDATE"}]
@@ -133,6 +145,9 @@ class GateTests(unittest.TestCase):
             "max_drawdown_pct": 5.0, "positive_fold_pct": 66.7,
             "daily_observations": 21, "bootstrap_lower_daily_pct": 0.01,
             "stress_2x_return_pct": 1.0, "top_fold_share": 0.5,
+            "benchmark_return_pct": 1.0, "benchmark_max_drawdown_pct": 6.0,
+            "benchmark_excess_pct": 1.0,
+            "bootstrap_lower_excess_daily_pct": 0.01,
         }
 
     def thresholds(self):
@@ -140,7 +155,9 @@ class GateTests(unittest.TestCase):
             min_folds=3, min_trades=30, min_compound_return_pct=0,
             max_drawdown_pct=15, min_positive_fold_pct=60,
             min_bootstrap_observations=14, min_bootstrap_lower_daily_pct=0,
-            min_stress_2x_return_pct=0, max_top_fold_share=0.6)
+            min_stress_2x_return_pct=0, max_top_fold_share=0.6,
+            min_benchmark_excess_pct=0, max_benchmark_dd_ratio=1.0,
+            min_bootstrap_lower_excess_daily_pct=0)
 
     def test_clean_summary_passes(self):
         gates = walk_forward.promotion_gates(self.summary(), self.thresholds())
@@ -159,10 +176,37 @@ class GateTests(unittest.TestCase):
     def test_drawdown_and_concentration_fail(self):
         summary = self.summary()
         summary["max_drawdown_pct"] = 20
+        summary["benchmark_max_drawdown_pct"] = 30
         summary["top_fold_share"] = 0.9
         gates = walk_forward.promotion_gates(summary, self.thresholds())
         failed = {gate["name"] for gate in gates if not gate["passed"]}
         self.assertEqual(failed, {"max_drawdown_pct", "top_fold_share"})
+
+    def test_positive_return_that_loses_to_benchmark_fails(self):
+        summary = self.summary()
+        summary["compound_return_pct"] = 0.5
+        summary["benchmark_return_pct"] = 1.0
+        summary["benchmark_excess_pct"] = -0.5
+        summary["benchmark_max_drawdown_pct"] = 4.0
+        summary["bootstrap_lower_excess_daily_pct"] = -0.01
+        gates = walk_forward.promotion_gates(summary, self.thresholds())
+        failed = {gate["name"] for gate in gates if not gate["passed"]}
+        self.assertIn("benchmark_excess_pct", failed)
+        self.assertIn("benchmark_dd_ratio", failed)
+        self.assertIn("bootstrap_lower_excess_daily_pct", failed)
+        self.assertTrue(next(gate["passed"] for gate in gates
+                             if gate["name"] == "compound_return_pct"))
+
+    def test_missing_benchmark_is_not_evidence(self):
+        summary = self.summary()
+        for key in ("benchmark_max_drawdown_pct", "benchmark_excess_pct",
+                    "bootstrap_lower_excess_daily_pct"):
+            summary.pop(key)
+        gates = walk_forward.promotion_gates(summary, self.thresholds())
+        failed = {gate["name"] for gate in gates if not gate["passed"]}
+        self.assertIn("benchmark_excess_pct", failed)
+        self.assertIn("benchmark_dd_ratio", failed)
+        self.assertIn("bootstrap_lower_excess_daily_pct", failed)
 
 
 if __name__ == "__main__":

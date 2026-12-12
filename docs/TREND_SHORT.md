@@ -150,12 +150,15 @@ and 36-hour embargo:
 | positive folds | 75.0% |
 | 2x cost return | +22.25% |
 | always-short benchmark | +24.29% |
+| benchmark excess | +0.82 pp |
+| bootstrap lower excess | −0.159% daily |
 | top-fold share | 62.3% |
 | promotion eligible | **NO** |
 
-The concentration gate fails: one fold contributes 62.3% of total test PnL,
-above the 50% limit. The always-short benchmark is almost identical, so most of
-the result is short market beta. The model remains research-only.
+Two gates fail: one fold contributes 62.3% of total test PnL, and the daily
+excess return over always-short is not reliably positive. The point estimate
+beats the benchmark by only 0.82 pp, so most of the result is short market beta
+rather than filter alpha. The model remains research-only.
 
 ## Why this is not a universal edge
 
